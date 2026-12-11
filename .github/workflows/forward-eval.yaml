@@ -5,6 +5,9 @@ on:
     types: [run-eval]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   forward_evaluation:
     runs-on: ubuntu-latest
@@ -12,22 +15,26 @@ jobs:
     
     steps:
       - name: Forward dispatch to private repo
+        env:
+          EVENT_ACTION: ${{ github.event.action }}
+          REPOSITORY: ${{ github.repository }}
+          CLIENT_PAYLOAD: ${{ toJson(github.event.client_payload) }}
+          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
         run: |
           echo "=== FORWARDING EVALUATION DISPATCH ==="
-          echo "Event type: ${{ github.event.action }}"
-          echo "Repository: ${{ github.repository }}"
+          echo "Event type: $EVENT_ACTION"
+          echo "Repository: $REPOSITORY"
           echo "Forwarding to: evaluations-internal"
           echo "====================================="
           
-          # Extract client payload and forward it directly
-          CLIENT_PAYLOAD='${{ toJson(github.event.client_payload) }}'
+          # Client payload comes in via env (not inlined) and is forwarded as-is
           
           echo "Client payload received:"
           echo "$CLIENT_PAYLOAD" | jq '.' || echo "Failed to parse client payload as JSON"
           
           # Forward the dispatch to the private evaluations-internal repo
           curl -X POST \
-            -H "Authorization: Bearer ${{ secrets.PRIVATE_REPO_TOKEN }}" \
+            -H "Authorization: Bearer $PRIVATE_REPO_TOKEN" \
             -H "Accept: application/vnd.github.v3+json" \
             -H "Content-Type: application/json" \
             -H "User-Agent: evaluation-endpoint-forwarder/1.0" \
@@ -49,11 +56,15 @@ jobs:
 
       - name: Log forwarding details
         if: always()
+        env:
+          EVENT_ACTION: ${{ github.event.action }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
         run: |
           echo "=== FORWARDING SUMMARY ==="
-          echo "Source: ${{ github.repository }}"
+          echo "Source: $REPOSITORY"
           echo "Target: evaluations-internal"
-          echo "Event action: ${{ github.event.action }}"
+          echo "Event action: $EVENT_ACTION"
           echo "Dispatch time: $(date -u)"
-          echo "Run ID: ${{ github.run_id }}"
+          echo "Run ID: $RUN_ID"
           echo "==========================" 
